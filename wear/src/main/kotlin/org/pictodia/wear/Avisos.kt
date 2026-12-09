@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
@@ -83,6 +84,13 @@ object Avisos {
         dia.atTime(LocalTime.of(minuto / 60, minuto % 60))
             .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    /** Repetir el aviso ahora mismo (al tocar el centro de la pantalla). */
+    fun avisarAhora(ctx: Context, frase: String) {
+        ctx.sendBroadcast(
+            Intent(ctx, AvisoReceiver::class.java).setAction(ACCION_AVISO).putExtra(EXTRA_TEXTO, frase)
+        )
+    }
+
     internal fun esNuevoDia(intent: Intent) = intent.action == ACCION_NUEVO_DIA
     internal fun texto(intent: Intent) = intent.getStringExtra(EXTRA_TEXTO).orEmpty()
 }
@@ -95,6 +103,7 @@ class AvisoReceiver : BroadcastReceiver() {
             return
         }
         val frase = Avisos.texto(intent)
+        Log.i("PictoDia", "Aviso: $frase (vibración + voz)")
         ctx.getSystemService(Vibrator::class.java)
             ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
 

@@ -6,16 +6,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,9 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.pictodia.shared.Actividad
 import org.pictodia.shared.Plan
 import java.time.LocalTime
@@ -61,12 +68,29 @@ fun PantallaAgenda() {
     LaunchedEffect(Unit) {
         while (true) { delay(30_000); minuto = minutoActual() }
     }
+    var version by remember { mutableIntStateOf(0) }
+    var cargando by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     // Se relee en cada tic: recoge agendas nuevas y el cambio de día sin reiniciar la app.
-    val plan = remember(minuto) { AlmacenAgenda.planDeHoy(ctx) }
+    val plan = remember(minuto, version) { AlmacenAgenda.planDeHoy(ctx) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (plan == null) {
-            Text("Esperando la agenda\ndel móvil…", textAlign = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Esperando la agenda\ndel móvil…", textAlign = TextAlign.Center)
+                CompactChip(
+                    onClick = {
+                        if (!cargando) scope.launch {
+                            cargando = true
+                            Demo.cargar(ctx)
+                            minuto = minutoActual(); version++
+                            cargando = false
+                        }
+                    },
+                    label = { Text(if (cargando) "Cargando…" else "Ver ejemplo") },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         } else {
             Tarta(plan, minuto, Modifier.fillMaxSize().padding(4.dp))
             Centro(plan.actual(minuto), plan.siguiente(minuto))
@@ -98,21 +122,30 @@ private fun Tarta(plan: Plan, minuto: Int, modifier: Modifier) {
                 style = Stroke(width = if (esActual) grosor * 1.3f else grosor),
             )
         }
-        // Aguja
+        // Aguja: solo sobre el anillo, para no tapar el pictograma ni el texto del centro.
         val rad = Math.toRadians(angulo(minuto).toDouble())
         val r = size.minDimension / 2f
-        drawLine(
-            Color.White, center,
-            Offset(center.x + (r * cos(rad)).toFloat(), center.y + (r * sin(rad)).toFloat()),
-            strokeWidth = 6f,
-        )
+        fun punto(radio: Float) =
+            Offset(center.x + (radio * cos(rad)).toFloat(), center.y + (radio * sin(rad)).toFloat())
+        drawLine(Color.White, punto(r * 0.66f), punto(r), strokeWidth = 8f)
+        drawCircle(Color.White, radius = 7f, center = punto(r * 0.66f))
     }
 }
 
 @Composable
 private fun Centro(actual: Actividad?, siguiente: Actividad?) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Pictograma(actual, 84)
+    val ctx = LocalContext.current
+    // Tocar el centro repite el aviso: "¿qué toca ahora?". También sirve para probar voz y vibración.
+    Column(
+        Modifier.clickable {
+            val frase = actual?.let { "Ahora toca: ${it.texto}" }
+                ?: siguiente?.let { "Tiempo libre. Después: ${it.texto}" }
+                ?: "Tiempo libre"
+            Avisos.avisarAhora(ctx, frase)
+        },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Pictograma(actual, 72)
         Text(
             actual?.texto ?: "Tiempo libre",
             fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
@@ -131,7 +164,13 @@ private fun Pictograma(act: Actividad?, tamDp: Int) {
             ?.takeIf { it.exists() }
             ?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
     }
-    if (bitmap != null) Image(bitmap, contentDescription = act?.texto, modifier = Modifier.size(tamDp.dp))
+    if (bitmap != null) {
+        // Tarjeta blanca: los pictogramas de ARASAAC tienen trazos negros que se pierden en fondo negro.
+        Box(
+            Modifier.size((tamDp + 10).dp).background(Color.White, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Image(bitmap, contentDescription = act?.texto, modifier = Modifier.size(tamDp.dp)) }
+    }
 }
 
 private fun minutoActual() = LocalTime.now().let { it.hour * 60 + it.minute }
