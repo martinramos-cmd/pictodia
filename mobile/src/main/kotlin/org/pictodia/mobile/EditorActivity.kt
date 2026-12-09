@@ -306,14 +306,14 @@ private fun Miniatura(picto: PictoArasaac, alTocar: () -> Unit) {
         Modifier.width(92.dp).clickable(onClick = alTocar).padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Dibujo(bytes, picto.nombre, 84)
+        Dibujo(bytes, picto.nombre, 84, cargando = bytes == null)
         Text(picto.nombre, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Pictograma sobre tarjeta blanca redondeada (o un indicador mientras se descarga). */
 @Composable
-private fun Dibujo(bytes: ByteArray?, descripcion: String, tamDp: Int) {
+private fun Dibujo(bytes: ByteArray?, descripcion: String, tamDp: Int, cargando: Boolean = false) {
     val bitmap = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     val forma = RoundedCornerShape(12.dp)
     Box(
@@ -321,7 +321,7 @@ private fun Dibujo(bytes: ByteArray?, descripcion: String, tamDp: Int) {
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) Image(bitmap, descripcion, Modifier.size((tamDp - 8).dp))
-        else if (bytes == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else if (cargando) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
     }
 }
 

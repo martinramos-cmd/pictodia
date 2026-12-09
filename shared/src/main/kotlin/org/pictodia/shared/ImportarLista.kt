@@ -57,12 +57,20 @@ object ImportarLista {
             if (linea.isBlank()) continue
 
             // ¿La línea entera es un encabezado de días? ("Lunes a viernes:", "SÁBADO")
-            leerDias(linea.trimEnd(':', '-', ' '))?.let { diasActuales = it; continue }
+            val encabezado = leerDias(linea.trimEnd(':', '-', ' '))
+            if (encabezado != null) {
+                diasActuales = encabezado
+                continue
+            }
 
             // ¿Empieza por días? ("Sábado: 10-12 Piscina", "Lunes 9:00 Cole")
             var resto = linea
             var dias = diasActuales
-            prefijoDias(linea)?.let { (d, r) -> dias = d; resto = r }
+            val prefijo = prefijoDias(linea)
+            if (prefijo != null) {
+                dias = prefijo.first
+                resto = prefijo.second
+            }
 
             val act = leerActividad(resto)
             if (act == null || dias.isEmpty()) { ignoradas += original.trim(); continue }
