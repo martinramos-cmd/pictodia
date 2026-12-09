@@ -43,7 +43,8 @@ object ImportarLista {
     )
 
     // 08:00 | 8:00 | 8.00 | 8h | 8h30 | 8
-    private const val HORA = """(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*h?"""
+    // Ojo: no empezar una clase con "[:" (Android la toma por una propiedad POSIX y falla).
+    private const val HORA = """(\d{1,2})(?:\s*[.:h]\s*(\d{2}))?\s*h?"""
     private val rango = Regex("""(?<![\d:])$HORA\s*(?:-|–|—|a|hasta|al)\s*$HORA(?![\d:])""")
     private val soloInicio = Regex("""(?<![\d:])$HORA(?![\d:])""")
 

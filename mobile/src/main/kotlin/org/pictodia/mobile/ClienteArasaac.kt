@@ -29,6 +29,23 @@ object ClienteArasaac {
         } finally { con.disconnect() }
     }
 
+    /**
+     * Como buscar(), pero si no hay resultados prueba variantes: en minúsculas,
+     * sin el "-se" de los verbos ("levantarse" -> "levantar") y solo la primera palabra
+     * ("cole por la tarde" -> "cole").
+     */
+    suspend fun buscarFlexible(texto: String): List<PictoArasaac> {
+        val t = texto.trim().lowercase()
+        val primera = t.substringBefore(' ')
+        val variantes = listOf(t, t.removeSuffix("se"), primera, primera.removeSuffix("se"))
+            .filter { it.length >= 2 }.distinct()
+        for (v in variantes) {
+            val r = buscar(v)
+            if (r.isNotEmpty()) return r
+        }
+        return emptyList()
+    }
+
     /** PNG de 300 px: suficiente para un reloj y ligero para Bluetooth. */
     suspend fun descargar(id: Int): ByteArray = withContext(Dispatchers.IO) {
         URL(Arasaac.imagen(id, 300)).readBytes()

@@ -1,0 +1,6 @@
+<resources>
+    <!-- Sin "deslizar para salir": la niña no puede cerrar la agenda por accidente. -->
+    <style name="Tema.PictoDia" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -107,24 +108,37 @@ fun Editor() {
 
     /** Lee una lista de texto, busca los pictogramas y reemplaza los días que aparecen. */
     fun importarLista(texto: String) {
-        val lista = ImportarLista.leer(texto)
+        // Si algo falla, mostrar el error en pantalla en vez de cerrar la app.
+        val lista = runCatching { ImportarLista.leer(texto) }.getOrElse {
+            estado = "Error al leer la lista: $it"
+            Log.e("PictoDia", "Error al leer la lista", it)
+            return
+        }
         if (lista.dias.isEmpty()) {
             estado = "No encontré actividades. Formato: un día (\"Lunes\") y debajo \"08:00-08:30 Desayunar\"."
             return
         }
         importando = true
         scope.launch {
-            val r = ImportarTexto.aplicar(agenda, lista, imagenes) { hechas, total ->
-                estado = "Buscando pictogramas… $hechas de $total"
-            }
-            cambiar(r.agenda)
-            importando = false
-            mostrarPegar = false
-            textoLista = ""
-            estado = buildString {
-                append("Importadas ${r.actividades} actividades en ${lista.dias.size} días ✔ — revisa y envía al reloj.")
-                if (r.sinDibujo.isNotEmpty()) append("\nSin pictograma: ${r.sinDibujo.joinToString()}.")
-                if (lista.ignoradas.isNotEmpty()) append("\nNo entendí: ${lista.ignoradas.joinToString(" | ")}")
+            try {
+                val r = ImportarTexto.aplicar(agenda, lista, imagenes) { hechas, total ->
+                    estado = "Buscando pictogramas… $hechas de $total"
+                }
+                cambiar(r.agenda)
+                mostrarPegar = false
+                textoLista = ""
+                estado = buildString {
+                    append("Importadas ${r.actividades} actividades en ${lista.dias.size} días ✔ — revisa y envía al reloj.")
+                    if (r.sinDibujo.isNotEmpty()) append("\nSin pictograma: ${r.sinDibujo.joinToString()}.")
+                    if (lista.ignoradas.isNotEmpty()) append("\nNo entendí: ${lista.ignoradas.joinToString(" | ")}")
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("PictoDia", "Error al importar", e)
+                mostrarPegar = false
+                estado = "Error al importar: $e\n${e.stackTrace.take(3).joinToString("\n")}"
+            } finally {
+                importando = false
             }
         }
     }
@@ -176,7 +190,7 @@ fun Editor() {
             }
             Button(onClick = {
                 scope.launch {
-                    resultados = runCatching { ClienteArasaac.buscar(texto) }.getOrElse {
+                    resultados = runCatching { ClienteArasaac.buscarFlexible(texto) }.getOrElse {
                         estado = "Sin conexión con ARASAAC"; emptyList()
                     }.take(12)
                 }
@@ -188,7 +202,7 @@ fun Editor() {
               items(resultados, key = { it._id }) { picto ->
                 Miniatura(picto) {
                     val id = UUID.randomUUID().toString().take(8)
-                    val clave = Rutas.PREFIJO_IMAGEN + id
+                    val clave = Rutas.PREFIJO_IMAGEN + "a" + picto._id // compartida entre actividades
                     val act = runCatching {
                         Actividad(id, texto.ifBlank { picto.nombre }, aMin(inicio), aMin(fin),
                             arasaacId = picto._id, imagenAsset = clave,

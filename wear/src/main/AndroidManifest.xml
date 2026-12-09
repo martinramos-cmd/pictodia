@@ -11,7 +11,7 @@
 
     <application
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:theme="@style/Tema.PictoDia">
 
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
 

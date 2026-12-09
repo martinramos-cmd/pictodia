@@ -34,8 +34,9 @@ object ImportarTexto {
                 val (arasaacId, bytes) = porTexto.getOrPut(leida.texto.lowercase()) { buscarDibujo(leida.texto) }
                 val id = UUID.randomUUID().toString().take(8)
                 var clave: String? = null
-                if (bytes != null) {
-                    clave = Rutas.PREFIJO_IMAGEN + id
+                if (bytes != null && arasaacId != null) {
+                    // Una imagen por pictograma, no por actividad: "Cole" de lunes a viernes se guarda y envía una vez.
+                    clave = Rutas.PREFIJO_IMAGEN + "a" + arasaacId
                     imagenes[clave] = bytes
                 } else {
                     sinDibujo += leida.texto
@@ -52,9 +53,7 @@ object ImportarTexto {
     }
 
     private suspend fun buscarDibujo(texto: String): Pair<Int?, ByteArray?> = runCatching {
-        val picto = ClienteArasaac.buscar(texto).firstOrNull()
-            ?: ClienteArasaac.buscar(texto.substringBefore(' ')).firstOrNull() // "Cole por la tarde" -> "Cole"
-            ?: return null to null
+        val picto = ClienteArasaac.buscarFlexible(texto).firstOrNull() ?: return null to null
         picto._id to ClienteArasaac.descargar(picto._id)
     }.getOrDefault(null to null)
 }

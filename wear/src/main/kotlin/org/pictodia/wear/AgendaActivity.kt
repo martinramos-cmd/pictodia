@@ -3,6 +3,7 @@ package org.pictodia.wear
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -54,6 +55,11 @@ import kotlin.math.sin
 class AgendaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // El botón Atrás no hace nada: la agenda no se cierra por un toque accidental.
+        // (El botón Inicio no se puede bloquear; la solución será la esfera del reloj, fase 3.)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {}
+        })
         setContent { MaterialTheme { PantallaAgenda() } }
     }
 }
