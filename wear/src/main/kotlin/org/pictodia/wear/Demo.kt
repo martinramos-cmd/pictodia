@@ -31,7 +31,7 @@ object Demo {
         val m = ahora.coerceIn(7 * 60 + 45, 18 * 60 + 30)
         val ejemplos = listOf(
             Ejemplo("Desayunar", "desayunar", m - 45, m - 15, 0xFFFF9800),
-            Ejemplo("Vestirse", "vestirse", m - 15, m + 2, 0xFF2196F3),
+            Ejemplo("Vestirse", "vestir", m - 15, m + 2, 0xFF2196F3),
             Ejemplo("Cole", "colegio", m + 2, m + 60, 0xFF4CAF50),
             Ejemplo("Comer", "comer", m + 60, m + 90, 0xFFE91E63),
             Ejemplo("Parque", "parque", m + 90, m + 150, 0xFF9C27B0),

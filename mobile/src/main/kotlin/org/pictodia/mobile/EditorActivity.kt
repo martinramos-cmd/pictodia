@@ -98,6 +98,8 @@ fun Editor() {
     var resultados by remember { mutableStateOf(emptyList<PictoArasaac>()) }
     var estado by remember { mutableStateOf("") }
     var mostrarPegar by remember { mutableStateOf(false) }
+    /** Minutos de aviso antes de cada actividad ("Pronto toca: …"). 0 = solo al empezar. */
+    var avisoPrevio by remember { mutableStateOf(5) }
     var textoLista by remember { mutableStateOf("") }
     var importando by remember { mutableStateOf(false) }
 
@@ -121,7 +123,7 @@ fun Editor() {
         importando = true
         scope.launch {
             try {
-                val r = ImportarTexto.aplicar(agenda, lista, imagenes) { hechas, total ->
+                val r = ImportarTexto.aplicar(agenda, lista, imagenes, avisoPrevio) { hechas, total ->
                     estado = "Buscando pictogramas… $hechas de $total"
                 }
                 cambiar(r.agenda)
@@ -188,6 +190,12 @@ fun Editor() {
                 OutlinedTextField(inicio, { inicio = it }, label = { Text("Empieza") }, modifier = Modifier.weight(1f))
                 OutlinedTextField(fin, { fin = it }, label = { Text("Termina") }, modifier = Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Avisar antes:", style = MaterialTheme.typography.labelMedium)
+                listOf(0 to "No", 5 to "5 min", 10 to "10 min").forEach { (min, etiqueta) ->
+                    FilterChip(selected = avisoPrevio == min, onClick = { avisoPrevio = min }, label = { Text(etiqueta) })
+                }
+            }
             Button(onClick = {
                 scope.launch {
                     resultados = runCatching { ClienteArasaac.buscarFlexible(texto) }.getOrElse {
@@ -206,7 +214,8 @@ fun Editor() {
                     val act = runCatching {
                         Actividad(id, texto.ifBlank { picto.nombre }, aMin(inicio), aMin(fin),
                             arasaacId = picto._id, imagenAsset = clave,
-                            color = COLORES[actividadesDelDia.size % COLORES.size])
+                            color = COLORES[actividadesDelDia.size % COLORES.size],
+                            avisoPrevioMin = avisoPrevio)
                     }.getOrElse { estado = "Revisa las horas (formato 08:30)"; return@Miniatura }
                     scope.launch {
                         estado = runCatching {
@@ -253,8 +262,9 @@ fun Editor() {
             Button(onClick = {
                 scope.launch {
                     estado = runCatching {
-                        EnvioReloj.enviar(ctx, agenda, imagenes)
-                        "Semana enviada al reloj ✔"
+                        val relojes = EnvioReloj.enviar(ctx, agenda, imagenes)
+                        if (relojes.isEmpty()) "Semana guardada para el reloj: le llegará cuando se conecte."
+                        else "Semana enviada al reloj ✔ (${relojes.joinToString()})"
                     }.getOrElse { "No se pudo enviar: ${it.message}" }
                 }
             }, enabled = agenda.plantillas.values.any { it.isNotEmpty() }, modifier = Modifier.fillMaxWidth()) {

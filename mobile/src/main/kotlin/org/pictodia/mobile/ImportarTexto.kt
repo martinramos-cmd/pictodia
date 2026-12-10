@@ -20,6 +20,7 @@ object ImportarTexto {
         agenda: Agenda,
         lista: ListaLeida,
         imagenes: MutableMap<String, ByteArray>,
+        avisoPrevioMin: Int,
         progreso: (hechas: Int, total: Int) -> Unit,
     ): Resultado {
         val total = lista.dias.values.sumOf { it.size }
@@ -45,6 +46,7 @@ object ImportarTexto {
                 Actividad(
                     id, leida.texto, leida.inicioMin, leida.finMin,
                     arasaacId = arasaacId, imagenAsset = clave, color = COLORES[i % COLORES.size],
+                    avisoPrevioMin = avisoPrevioMin,
                 )
             }
             nueva = nueva.conDia(dia, actividades) // reemplaza ese día entero

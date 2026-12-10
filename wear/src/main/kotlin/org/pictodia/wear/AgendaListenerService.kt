@@ -1,5 +1,6 @@
 package org.pictodia.wear
 
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -17,6 +18,7 @@ import java.time.LocalDate
 class AgendaListenerService : WearableListenerService() {
 
     override fun onDataChanged(eventos: DataEventBuffer) {
+        Log.i("PictoDia", "Reloj: llegaron ${eventos.count} cambios del móvil")
         for (evento in eventos) {
             if (evento.type != DataEvent.TYPE_CHANGED) continue
             val item = evento.dataItem
@@ -24,7 +26,9 @@ class AgendaListenerService : WearableListenerService() {
 
             val mapa = DataMapItem.fromDataItem(item).dataMap
             val json = mapa.getString(Rutas.CLAVE_JSON) ?: continue
-            val agenda = runCatching { Agenda.desdeJson(json) }.getOrNull() ?: continue
+            val agenda = runCatching { Agenda.desdeJson(json) }
+                .onFailure { Log.e("PictoDia", "Reloj: agenda ilegible", it) }
+                .getOrNull() ?: continue
 
             // Este servicio corre en un hilo de fondo: se puede esperar con Tasks.await.
             val cliente = Wearable.getDataClient(this)
@@ -40,6 +44,7 @@ class AgendaListenerService : WearableListenerService() {
             AlmacenAgenda.guardar(this, agenda.sinExcepcionesAntiguas(LocalDate.now()))
             AlmacenAgenda.limpiarImagenes(this, agenda)
             Avisos.programarHoy(this)
+            Log.i("PictoDia", "Reloj: agenda guardada (${agenda.plantillas.values.sumOf { it.size }} actividades)")
         }
     }
 }

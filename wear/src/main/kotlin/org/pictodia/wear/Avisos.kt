@@ -42,7 +42,7 @@ object Avisos {
         plan?.ordenadas?.forEach { act ->
             val avisos = buildList {
                 if (act.avisoPrevioMin > 0)
-                    add((act.inicioMin - act.avisoPrevioMin).coerceAtLeast(0) to "Pronto toca: ${act.texto}")
+                    add((act.inicioMin - act.avisoPrevioMin).coerceAtLeast(0) to "En ${act.avisoPrevioMin} minutos toca: ${act.texto}")
                 add(act.inicioMin to "Ahora toca: ${act.texto}")
             }
             for ((minuto, frase) in avisos) {

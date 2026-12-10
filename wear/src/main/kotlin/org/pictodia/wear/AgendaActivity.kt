@@ -12,13 +12,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,10 +75,12 @@ private const val FIN_DIA = 21 * 60
 @Composable
 fun PantallaAgenda() {
     val ctx = LocalContext.current
-    var minuto by remember { mutableIntStateOf(minutoActual()) }
+    // Minutos desde medianoche con decimales (08:30:30 -> 510.5): la cuenta atrás baja suave.
+    var ahora by remember { mutableFloatStateOf(minutoExacto()) }
     LaunchedEffect(Unit) {
-        while (true) { delay(30_000); minuto = minutoActual() }
+        while (true) { delay(10_000); ahora = minutoExacto() }
     }
+    val minuto = ahora.toInt()
     var version by remember { mutableIntStateOf(0) }
     var cargando by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -89,7 +96,7 @@ fun PantallaAgenda() {
                         if (!cargando) scope.launch {
                             cargando = true
                             Demo.cargar(ctx)
-                            minuto = minutoActual(); version++
+                            ahora = minutoExacto(); version++
                             cargando = false
                         }
                     },
@@ -98,17 +105,18 @@ fun PantallaAgenda() {
                 )
             }
         } else {
-            Tarta(plan, minuto, Modifier.fillMaxSize().padding(4.dp))
-            Centro(plan.actual(minuto), plan.siguiente(minuto))
+            Tarta(plan, ahora, Modifier.fillMaxSize().padding(4.dp))
+            Centro(plan.actual(minuto), plan.siguiente(minuto), ahora)
         }
     }
 }
 
 /** Anillo con una porción por actividad y una aguja en la hora actual. */
 @Composable
-private fun Tarta(plan: Plan, minuto: Int, modifier: Modifier) {
+private fun Tarta(plan: Plan, ahora: Float, modifier: Modifier) {
     val rango = (FIN_DIA - INICIO_DIA).toFloat()
-    fun angulo(m: Int) = -90f + 360f * ((m - INICIO_DIA).coerceIn(0, FIN_DIA - INICIO_DIA) / rango)
+    fun angulo(m: Float) = -90f + 360f * ((m - INICIO_DIA).coerceIn(0f, rango) / rango)
+    val minuto = ahora.toInt()
 
     Canvas(modifier) {
         val grosor = size.minDimension * 0.14f
@@ -117,19 +125,38 @@ private fun Tarta(plan: Plan, minuto: Int, modifier: Modifier) {
         val lado = size.minDimension - 2 * margen
         val esquina = Offset(center.x - lado / 2f, center.y - lado / 2f)
         plan.ordenadas.forEach { act ->
-            val inicio = angulo(act.inicioMin)
-            val barrido = angulo(act.finMin) - inicio
+            val inicio = angulo(act.inicioMin.toFloat())
+            val barrido = angulo(act.finMin.toFloat()) - inicio
             if (barrido <= 0f) return@forEach // fuera de la franja visible (07:00–21:00)
-            val esActual = act.contiene(minuto)
-            drawArc(
-                color = Color(act.color).copy(alpha = if (esActual) 1f else 0.45f),
-                startAngle = inicio, sweepAngle = (barrido - 1f).coerceAtLeast(0.5f), useCenter = false,
-                topLeft = esquina, size = Size(lado, lado),
-                style = Stroke(width = if (esActual) grosor * 1.3f else grosor),
+            val color = Color(act.color)
+            if (!act.contiene(minuto)) {
+                // Pasadas y futuras: más apagadas; las pasadas, aún más.
+                val alfa = if (act.finMin <= minuto) 0.2f else 0.45f
+                drawArc(
+                    color = color.copy(alpha = alfa),
+                    startAngle = inicio, sweepAngle = (barrido - 1f).coerceAtLeast(0.5f), useCenter = false,
+                    topLeft = esquina, size = Size(lado, lado), style = Stroke(width = grosor),
+                )
+                return@forEach
+            }
+            // Actividad actual: lo que ya pasó se apaga y lo que queda brilla, más grueso.
+            // Así la porción "se vacía" como un temporizador.
+            val corte = angulo(ahora)
+            val hecho = corte - inicio
+            val queda = angulo(act.finMin.toFloat()) - corte
+            if (hecho > 0f) drawArc(
+                color = color.copy(alpha = 0.2f),
+                startAngle = inicio, sweepAngle = hecho, useCenter = false,
+                topLeft = esquina, size = Size(lado, lado), style = Stroke(width = grosor),
+            )
+            if (queda > 0f) drawArc(
+                color = color,
+                startAngle = corte, sweepAngle = (queda - 1f).coerceAtLeast(0.5f), useCenter = false,
+                topLeft = esquina, size = Size(lado, lado), style = Stroke(width = grosor * 1.3f),
             )
         }
         // Aguja: solo sobre el anillo, para no tapar el pictograma ni el texto del centro.
-        val rad = Math.toRadians(angulo(minuto).toDouble())
+        val rad = Math.toRadians(angulo(ahora).toDouble())
         val r = size.minDimension / 2f
         fun punto(radio: Float) =
             Offset(center.x + (radio * cos(rad)).toFloat(), center.y + (radio * sin(rad)).toFloat())
@@ -139,7 +166,7 @@ private fun Tarta(plan: Plan, minuto: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun Centro(actual: Actividad?, siguiente: Actividad?) {
+private fun Centro(actual: Actividad?, siguiente: Actividad?, ahora: Float) {
     val ctx = LocalContext.current
     // Tocar el centro repite el aviso: "¿qué toca ahora?". También sirve para probar voz y vibración.
     Column(
@@ -156,9 +183,24 @@ private fun Centro(actual: Actividad?, siguiente: Actividad?) {
             actual?.texto ?: "Tiempo libre",
             fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         )
+        if (actual != null) BarraQueda(actual, ahora)
         if (siguiente != null) {
             Text("Después: ${siguiente.texto}", fontSize = 12.sp, textAlign = TextAlign.Center)
         }
+    }
+}
+
+/** Barra del color de la actividad que se acorta hasta desaparecer cuando termina. */
+@Composable
+private fun BarraQueda(act: Actividad, ahora: Float) {
+    val total = (act.finMin - act.inicioMin).toFloat()
+    val queda = ((act.finMin - ahora) / total).coerceIn(0f, 1f)
+    val forma = RoundedCornerShape(5.dp)
+    Box(
+        Modifier.padding(vertical = 4.dp).width(96.dp).height(10.dp)
+            .background(Color.White.copy(alpha = 0.15f), forma),
+    ) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(queda).background(Color(act.color), forma))
     }
 }
 
@@ -179,4 +221,4 @@ private fun Pictograma(act: Actividad?, tamDp: Int) {
     }
 }
 
-private fun minutoActual() = LocalTime.now().let { it.hour * 60 + it.minute }
+private fun minutoExacto() = LocalTime.now().let { it.hour * 60 + it.minute + it.second / 60f }
